@@ -148,13 +148,49 @@ function eventsOn(day, events) {
   return { timed, allDay };
 }
 
-function buildDay(day, D) {
-  const wk = WD[day.getDay()];
-  const tpl = D.template.days[wk] || [];
-  let blocks = tpl.map(b => ({ ...b, s: toMin(b.start), e: toMin(b.end), tasks: [] }));
-  const weekend = day.getDay() === 0 || day.getDay() === 6;
-  if (weekend && !blocks.length) {
+// ---------- Bürotage und Urlaub aus dem Kalender ----------
+// Ganztägiger Termin "Büro" = Bürotag (höchstens 2 pro Woche). Erster Bürotag der Woche nach dem
+// Dienstag-Muster (erst zuhause arbeiten, Pause, dann ins Büro), zweiter nach dem Mittwoch-Muster
+// (erst Büro, dann heim, Pause, Rest zuhause). Ganztägiger Termin mit "Urlaub" = keine Arbeit.
+// Wochen ohne Kalenderdaten (weiter als 14 Tage voraus): Di und Mi als Bürotage.
+const WORK_START = '08:00', WORK_END = '18:00';
+const allDayOn = (day, D) => eventsOn(day, D.events).allDay;
+const isVacation = (day, D) => allDayOn(day, D).some(e => /urlaub/i.test(e.title || ''));
+const isOfficeMark = (day, D) => allDayOn(day, D).some(e => e.cal !== 'arbeit' && /^\s*büro\b/i.test(e.title || ''));
+
+function officeDays(day, D) {
+  const monday = addDays(day, -((day.getDay() + 6) % 7));
+  const week = [0, 1, 2, 3, 4].map(i => addDays(monday, i)).filter(d => !isVacation(d, D));
+  let office = week.filter(d => isOfficeMark(d, D));
+  const dataEnd = addDays(today(), 13);
+  if (!office.length && monday > dataEnd) office = week.filter(d => d.getDay() === 2 || d.getDay() === 3);
+  return office.slice(0, 2).map(dkey);
+}
+
+function workdayBlocks(day, D) {
+  const tpl = D.template.days;
+  const own = (tpl[WD[day.getDay()]] || []).map(b => ({ ...b }));
+  if (day.getDay() === 0 || day.getDay() === 6) return own.map(b => ({ ...b, s: toMin(b.start), e: toMin(b.end), tasks: [] }));
+  const middle = key => (tpl[key] || []).filter(b => b.start >= WORK_START && b.end <= WORK_END).map(b => ({ ...b }));
+  const morning = own.filter(b => b.end <= WORK_START), evening = own.filter(b => b.start >= WORK_END);
+  let mid;
+  if (isVacation(day, D)) {
     const [ws, we] = D.template.weekendTaskWindow || ['10:00', '18:00'];
+    mid = [{ label: 'Urlaub – Zeit für Aufgaben', kind: 'wochenende', where: 'zuhause', start: ws, end: we }];
+  } else {
+    const idx = officeDays(day, D).indexOf(dkey(day));
+    mid = middle(idx === 0 ? 'di' : idx === 1 ? 'mi' : 'mo');
+    if (idx < 0) mid.forEach(b => { if (b.where === 'büro') b.where = 'zuhause'; });
+  }
+  for (const b of mid) if (b.kind === 'arbeit') b.label = b.where === 'büro' ? 'Arbeit (Büro)' : 'Arbeit (Homeoffice)';
+  return [...morning, ...mid, ...evening].map(b => ({ ...b, s: toMin(b.start), e: toMin(b.end), tasks: [] }));
+}
+
+function buildDay(day, D) {
+  const weekend = day.getDay() === 0 || day.getDay() === 6;
+  const [ws, we] = D.template.weekendTaskWindow || ['10:00', '18:00'];
+  let blocks = workdayBlocks(day, D);
+  if (weekend && !blocks.length) {
     blocks.push({ label: 'Zeit für Aufgaben', kind: 'wochenende', where: 'zuhause', s: toMin(ws), e: toMin(we), tasks: [] });
   }
   const { timed, allDay } = eventsOn(day, D.events);
@@ -281,7 +317,7 @@ function renderDay(day) {
     const past = isToday && b.e <= nm;
     h += `<div class="block k-${b.kind} ${b.cal ? 'cal-' + b.cal : ''} ${now ? 'now' : ''} ${past ? 'past' : ''}">
       <div class="time">${fmtMin(b.s)}<br><span>${fmtMin(b.e)}</span></div>
-      <div class="body"><div class="label">${esc(b.label)}${b.where === 'büro' ? ' <span class="tag">Büro</span>' : ''}${b.kind === 'arbeitstermin' ? ' <span class="tag">Arbeit</span>' : ''}</div>
+      <div class="body"><div class="label">${esc(b.label)}${b.kind === 'arbeitstermin' ? ' <span class="tag">Arbeit</span>' : ''}</div>
       ${b.location ? `<div class="meta">${esc(b.location)}</div>` : ''}
       ${b.tasks.map(reg).join('')}</div></div>`;
   }
@@ -307,7 +343,7 @@ function renderWeek(day) {
     const terms = plan.blocks.filter(b => b.kind === 'termin' || b.kind === 'arbeitstermin');
     const ntasks = plan.blocks.reduce((n, b) => n + b.tasks.length, 0);
     const work = plan.blocks.filter(b => b.kind === 'arbeit');
-    const workTxt = work.length ? `Arbeit ${fmtMin(work[0].s)}–${fmtMin(work[work.length - 1].e)}${work.some(b => b.where === 'büro') ? ' (Büro)' : ''}` : '';
+    const workTxt = work.length ? `Arbeit ${fmtMin(work[0].s)}–${fmtMin(work[work.length - 1].e)}${work.some(b => b.where === 'büro') ? ' (Büro)' : ' (Homeoffice)'}` : '';
     h += `<div class="wday ${isToday ? 'today' : ''}" data-day="${dkey(d)}"><div class="wd">${WD_LONG[d.getDay()].slice(0, 2)}<br><b>${d.getDate()}</b></div><div class="wbody">
       ${plan.allDay.map(e => `<div class="allday small cal-${e.cal}">${esc(e.title)}</div>`).join('')}
       ${workTxt ? `<div class="meta">${workTxt}</div>` : ''}
