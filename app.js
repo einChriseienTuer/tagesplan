@@ -82,6 +82,12 @@ function* occurrences(task, untilDay) {
     let d;
     if (r.unit === 'day') d = addDays(start, i * every);
     else if (r.unit === 'week') d = addDays(start, i * every * 7);
+    else if (r.unit === 'month' && r.nth) {
+      const [n, wd] = r.nth; const m0 = new Date(start.getFullYear(), start.getMonth() + i * every, 1);
+      const first = addDays(m0, (wd - m0.getDay() + 7) % 7);
+      d = n > 0 ? addDays(first, (n - 1) * 7) : (() => { const last = new Date(m0.getFullYear(), m0.getMonth() + 1, 0); return addDays(last, -((last.getDay() - wd + 7) % 7)); })();
+      if (d < start) continue;
+    }
     else if (r.unit === 'month') { d = new Date(start); d.setDate(1); d.setMonth(start.getMonth() + i * every); d.setDate(Math.min(start.getDate(), new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
     else if (r.unit === 'year') { d = new Date(start); d.setFullYear(start.getFullYear() + i * every); }
     else return;
@@ -113,7 +119,7 @@ function recurringFor(day, tasks) {
 
 // ---------- Tagesplan bauen ----------
 const LOC_FIT = {
-  aufgaben: ['zuhause', 'PC zuhause', 'überall'],
+  aufgaben: ['zuhause', 'PC zuhause', 'überall', 'unterwegs'],
   weg: ['Arbeitsweg', 'überall'],
   arbeit: ['Arbeit'],
   wochenende: ['zuhause', 'PC zuhause', 'überall', 'unterwegs'],
