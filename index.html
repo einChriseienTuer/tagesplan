@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f4e79">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tagesplan">
+<meta name="robots" content="noindex">
+<title>Tagesplan</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="login" hidden>
+  <form id="loginform">
+    <h1>Tagesplan</h1>
+    <p>Gib einmal dein Passwort ein. Danach merkt sich dieses Gerät den Schlüssel.</p>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Passwort" required>
+    <button type="submit">Öffnen</button>
+    <p id="loginerr" class="err"></p>
+  </form>
+</section>
+<section id="app" hidden>
+  <header>
+    <nav class="tabs"><button data-mode="tag" class="on">Tag</button><button data-mode="woche">Woche</button></nav>
+    <button id="refresh" title="Neu laden">⟳</button>
+  </header>
+  <main id="main"><p class="sub">Lade …</p></main>
+  <footer id="status"></footer>
+</section>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+[hidden]{display:none!important}
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1d2430;--muted:#6b7480;--line:#e3e6ea;--accent:#1f4e79;--work:#e8eef6;--term:#fde9d9;--dina:#f6e1f0;--gtd:#e6f4ea;--free:#f3f3f3;--weg:#fff6d6;--now:#1f4e79;--over:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#12151a;--card:#1b2027;--ink:#e8ebef;--muted:#9aa3ad;--line:#2a3139;--accent:#8fb8e6;--work:#1e2a38;--term:#3a2a1f;--dina:#36223a;--gtd:#1c3326;--free:#20252c;--weg:#352f1a;--now:#8fb8e6;--over:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:env(safe-area-inset-bottom)}
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+#loginform{background:var(--card);padding:24px;border-radius:16px;max-width:360px;width:100%;box-shadow:0 2px 12px #0001}
+#loginform h1{margin:0 0 8px;color:var(--accent)}
+#loginform input{width:100%;padding:12px;font-size:17px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin:8px 0}
+button{font:inherit;cursor:pointer}
+#loginform button{width:100%;padding:12px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-weight:600}
+.err{color:var(--over)}
+header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;padding:10px 12px;padding-top:calc(10px + env(safe-area-inset-top));background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs{display:flex;background:var(--card);border-radius:10px;padding:3px;flex:1;max-width:260px}
+.tabs button{flex:1;border:0;background:none;color:var(--muted);padding:7px;border-radius:8px}
+.tabs button.on{background:var(--accent);color:#fff}
+#refresh{margin-left:auto;border:0;background:var(--card);color:var(--ink);border-radius:10px;width:40px;height:36px;font-size:18px}
+main{padding:8px 12px 24px;max-width:640px;margin:0 auto}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:8px 0 20px}
+.dayhead{display:flex;align-items:center;gap:8px;margin:6px 0 10px}
+.dayhead>div{flex:1;text-align:center}
+.dayhead h2{margin:0;font-size:22px}
+.sub{color:var(--muted);font-size:14px}
+.nav{border:0;background:var(--card);color:var(--ink);width:40px;height:40px;border-radius:50%;font-size:22px}
+.allday{background:var(--term);border-radius:10px;padding:6px 10px;margin-bottom:6px;font-weight:600}
+.allday.cal-dina{background:var(--dina)}
+.allday.small{font-size:13px;padding:2px 6px;margin:2px 0}
+.block{display:flex;gap:10px;background:var(--card);border-radius:12px;padding:8px 10px;margin-bottom:6px;border-left:5px solid var(--line)}
+.block .time{width:46px;font-variant-numeric:tabular-nums;font-size:14px;font-weight:600}
+.block .time span{color:var(--muted);font-weight:400}
+.block .body{flex:1;min-width:0}
+.block .label{font-weight:600}
+.block.past{opacity:.5}
+.block.now{box-shadow:0 0 0 2px var(--now)}
+.k-arbeit{border-left-color:#5b8bc4;background:var(--work)}
+.k-arbeitstermin{border-left-color:#5b8bc4;margin-left:24px}
+.k-termin{border-left-color:#e07b39;background:var(--term)}
+.k-termin.cal-dina{border-left-color:#b14d9a;background:var(--dina)}
+.k-eingang,.k-aufgaben,.k-projekte{border-left-color:#3d9a5f;background:var(--gtd)}
+.k-wochenende{border-left-color:#3d9a5f}
+.k-weg{border-left-color:#d4a72c;background:var(--weg)}
+.k-frei,.k-pause{background:var(--free)}
+.k-routine,.k-sport,.k-sonst{border-left-color:#8a94a0}
+.tag{font-size:12px;font-weight:500;background:var(--accent);color:#fff;border-radius:6px;padding:1px 6px;vertical-align:1px}
+.meta{color:var(--muted);font-size:13px}
+.task{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);margin-top:6px}
+.task input{width:22px;height:22px;flex:none;margin:1px 0 0;accent-color:var(--accent)}
+.task .tt{display:block;overflow-wrap:anywhere}
+.task.done .tt{text-decoration:line-through;color:var(--muted)}
+.task.overdue .meta{color:var(--over)}
+.task .notes{font-size:13px;color:var(--muted);margin-top:2px}
+.task a{color:var(--accent)}
+h3{margin:18px 0 6px}
+.rest .group{background:var(--card);border-radius:12px;padding:6px 10px;margin-bottom:8px}
+.gl{font-weight:600;font-size:14px;color:var(--muted);text-transform:capitalize}
+.week .wday{display:flex;gap:10px;background:var(--card);border-radius:12px;padding:8px 10px;margin-bottom:6px;cursor:pointer}
+.week .wday.today{box-shadow:0 0 0 2px var(--now)}
+.wd{width:34px;text-align:center;color:var(--muted)}
+.wd b{color:var(--ink);font-size:18px}
+.wbody{flex:1;min-width:0}
+.wterm{font-size:14px;border-left:3px solid #e07b39;padding-left:6px;margin:2px 0}
+.wterm.cal-dina{border-color:#b14d9a}.wterm.cal-arbeit{border-color:#5b8bc4}
