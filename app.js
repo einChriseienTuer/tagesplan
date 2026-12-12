@@ -111,9 +111,8 @@ function recurringFor(day, tasks) {
     if (!last) continue;
     if (!isToday && dkey(last) !== dkey(day)) continue;
     out.push({ src: 'g', id: t.id, title: t.title, location: t.location || 'überall', occ: dkey(last),
-      overdue: dkey(last) < dkey(day), notes: t.notes ? [t.notes] : [] });
+      overdue: dkey(last) < dkey(day), notes: t.notes ? [t.notes] : [], minutes: t.minutes, prio: t.prio });
   }
-  out.sort((a, b) => (b.overdue - a.overdue) || a.occ.localeCompare(b.occ));
   return out;
 }
 
@@ -124,7 +123,12 @@ const LOC_FIT = {
   arbeit: ['Arbeit'],
   wochenende: ['zuhause', 'PC zuhause', 'überall', 'unterwegs'],
 };
-const CAP_PER_30 = { aufgaben: 4, weg: 2, arbeit: 99, wochenende: 2 };
+// Kapazität in Minuten: Aufgaben dürfen den freien Block füllen, im Arbeitsblock höchstens 30 Min.
+const WORK_CAP_MIN = 30;
+const DEFAULT_MIN = { g: 10, o: 15 };   // ohne Angabe: wiederkehrend 10, Obsidian 15 Minuten
+const taskMin = t => t.minutes || DEFAULT_MIN[t.src] || 10;
+// Rang 1 = wichtigste. Obsidian-Aufgaben (ohne Rang) nach den wiederkehrenden.
+const byPrio = (a, b) => ((a.prio ?? 1000) - (b.prio ?? 1000)) || (b.overdue - a.overdue) || String(a.occ || '').localeCompare(String(b.occ || ''));
 
 function eventsOn(day, events) {
   const s = new Date(day), e = addDays(day, 1);
@@ -173,14 +177,11 @@ function buildDay(day, D) {
   return { day, blocks, allDay };
 }
 
-function placeTasks(plan, D) {
-  const day = plan.day;
-  const isToday = dkey(day) === dkey(today());
+// Verteilt Aufgaben nach Rang auf die passenden freien Blöcke, bis deren Minuten voll sind.
+// Was nicht passt, landet in plan.rest und rutscht (ab heute) auf den nächsten Tag.
+function fillDay(plan, tasks) {
+  const isToday = dkey(plan.day) === dkey(today());
   const cutoff = isToday ? nowMin() : -1;
-  let tasks = recurringFor(day, D.tasks || []);
-  if (isToday) {
-    tasks = tasks.concat((D.obsidian || []).filter(t => !S.done[t.id]).map(t => ({ src: 'o', ...t })));
-  }
   const slotType = b => {
     if (b.kind === 'aufgaben' && b.where === 'zuhause') return 'aufgaben';
     if (b.kind === 'weg') return 'weg';
@@ -188,19 +189,45 @@ function placeTasks(plan, D) {
     if (b.kind === 'wochenende') return 'wochenende';
     return null;
   };
+  let seenWork = false;
   const slots = plan.blocks.filter(b => slotType(b) && b.e > cutoff).map(b => {
     const type = slotType(b);
-    return { b, type, cap: Math.max(1, Math.round((b.e - Math.max(b.s, cutoff)) / 30)) * CAP_PER_30[type] };
+    let cap = b.e - Math.max(b.s, cutoff);
+    if (type === 'arbeit') { cap = seenWork ? 0 : Math.min(cap, WORK_CAP_MIN); seenWork = true; }
+    return { b, type, cap };
   });
-  // Arbeit: nur in den ersten Arbeitsblock
-  let seenWork = false;
-  for (const sl of slots) if (sl.type === 'arbeit') { if (seenWork) sl.cap = 0; seenWork = true; }
   plan.rest = [];
-  for (const t of tasks) {
-    const sl = slots.find(x => x.cap > 0 && LOC_FIT[x.type].includes(t.location));
-    if (sl) { sl.b.tasks.push(t); sl.cap--; } else plan.rest.push(t);
+  for (const t of [...tasks].sort(byPrio)) {
+    const m = taskMin(t);
+    const sl = slots.find(x => x.cap >= m && LOC_FIT[x.type].includes(t.location));
+    if (sl) { sl.b.tasks.push(t); sl.cap -= m; } else plan.rest.push(t);
   }
   return plan;
+}
+
+// Plan für einen Tag. Ab heute wird Tag für Tag geplant: Unerledigtes, das nicht mehr
+// hineinpasst, wird am Folgetag zusammen mit dem dort Fälligen nach Rang neu verteilt.
+let PLAN_CACHE = new Map();
+function planFor(day) {
+  const k = dkey(day);
+  if (PLAN_CACHE.has(k)) return PLAN_CACHE.get(k);
+  const t0 = today();
+  if (day < t0) {
+    const p = fillDay(buildDay(day, DATA), recurringFor(day, DATA.tasks || []));
+    PLAN_CACHE.set(k, p); return p;
+  }
+  let carry = [];
+  for (let d = new Date(t0); d <= day; d = addDays(d, 1)) {
+    const dk = dkey(d);
+    let tasks = recurringFor(d, DATA.tasks || []);
+    if (dk === dkey(t0)) tasks = tasks.concat((DATA.obsidian || []).filter(t => !S.done[t.id]).map(t => ({ src: 'o', ...t })));
+    const fresh = new Set(tasks.map(t => t.src + t.id));
+    tasks = tasks.concat(carry.filter(t => !fresh.has(t.src + t.id)).map(t => ({ ...t, overdue: t.src === 'g' ? true : t.overdue })));
+    const p = PLAN_CACHE.get(dk) || fillDay(buildDay(d, DATA), tasks);
+    PLAN_CACHE.set(dk, p);
+    carry = p.rest;
+  }
+  return PLAN_CACHE.get(k);
 }
 
 // ---------- Anzeige ----------
@@ -230,7 +257,7 @@ function toggle(t) {
 function taskHtml(t) {
   const k = taskKey(t);
   const ticked = isTicked(t);
-  const meta = [t.location, t.overdue ? `fällig seit ${parseDay(t.occ).getDate()}.${parseDay(t.occ).getMonth() + 1}.` : '', t.src === 'o' ? 'Obsidian' : '']
+  const meta = [t.location, t.minutes ? `${t.minutes} Min.` : '', t.overdue ? `fällig seit ${parseDay(t.occ).getDate()}.${parseDay(t.occ).getMonth() + 1}.` : '', t.src === 'o' ? 'Obsidian' : '']
     .filter(Boolean).join(' · ');
   const notes = (t.notes || []).length ? `<div class="notes">${t.notes.map(linkify).join('<br>')}</div>` : '';
   return `<label class="task ${ticked ? 'done' : ''} ${t.overdue ? 'overdue' : ''}" data-k="${esc(k)}">
@@ -241,7 +268,7 @@ function taskHtml(t) {
 let TASK_INDEX = new Map();
 
 function renderDay(day) {
-  const plan = placeTasks(buildDay(day, DATA), DATA);
+  const plan = planFor(day);
   const isToday = dkey(day) === dkey(today());
   const nm = nowMin();
   TASK_INDEX = new Map();
@@ -259,11 +286,12 @@ function renderDay(day) {
       ${b.tasks.map(reg).join('')}</div></div>`;
   }
   if (plan.rest.length) {
-    h += `<h3>Noch offen</h3><div class="rest">`;
+    const restMin = plan.rest.reduce((n, t) => n + taskMin(t), 0);
+    h += `<details class="later"><summary>Passt ${isToday ? 'heute' : 'an diesem Tag'} nicht mehr: ${plan.rest.length} Aufgabe${plan.rest.length > 1 ? 'n' : ''} (${restMin} Min.), rutscht auf den nächsten Tag</summary><div class="rest">`;
     const groups = {};
     for (const t of plan.rest) (groups[t.location] ||= []).push(t);
     for (const [loc, ts] of Object.entries(groups)) h += `<div class="group"><div class="gl">${esc(loc)}</div>${ts.map(reg).join('')}</div>`;
-    h += `</div>`;
+    h += `</div></details>`;
   }
   $('#main').innerHTML = h;
   if (isToday && SCROLL) { $('.block.now')?.scrollIntoView({ block: 'center' }); SCROLL = false; }
@@ -274,10 +302,10 @@ function renderWeek(day) {
   let h = `<div class="dayhead"><button class="nav" data-wgo="-7">‹</button><div><h2>Woche</h2><div class="sub">${monday.getDate()}. ${MONTHS[monday.getMonth()]} – ${addDays(monday, 6).getDate()}. ${MONTHS[addDays(monday, 6).getMonth()]}</div></div><button class="nav" data-wgo="7">›</button></div><div class="week">`;
   for (let i = 0; i < 7; i++) {
     const d = addDays(monday, i);
-    const plan = placeTasks(buildDay(d, DATA), DATA);
+    const plan = planFor(d);
     const isToday = dkey(d) === dkey(today());
     const terms = plan.blocks.filter(b => b.kind === 'termin' || b.kind === 'arbeitstermin');
-    const ntasks = plan.blocks.reduce((n, b) => n + b.tasks.length, 0) + plan.rest.length;
+    const ntasks = plan.blocks.reduce((n, b) => n + b.tasks.length, 0);
     const work = plan.blocks.filter(b => b.kind === 'arbeit');
     const workTxt = work.length ? `Arbeit ${fmtMin(work[0].s)}–${fmtMin(work[work.length - 1].e)}${work.some(b => b.where === 'büro') ? ' (Büro)' : ''}` : '';
     h += `<div class="wday ${isToday ? 'today' : ''}" data-day="${dkey(d)}"><div class="wd">${WD_LONG[d.getDay()].slice(0, 2)}<br><b>${d.getDate()}</b></div><div class="wbody">
@@ -291,6 +319,7 @@ function renderWeek(day) {
 
 function render() {
   if (!DATA) return;
+  PLAN_CACHE = new Map();
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.mode === VIEW.mode));
   if (VIEW.mode === 'woche') renderWeek(VIEW.day); else renderDay(VIEW.day);
   const age = DATA.updated ? Math.round((Date.now() - new Date(DATA.updated)) / 60000) : null;
